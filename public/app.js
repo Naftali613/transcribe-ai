@@ -4,7 +4,7 @@
   const HISTORY_KEY = 'transcripts.v1';
   const SHARE_CACHE = 'share-inbox';
   const SHARE_KEY = '/shared-audio';
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
   const MAX_BYTES = 4.4 * 1024 * 1024; // Netlify functions accept ~4.5MB of binary
   const RING_LEN = 326.7;
 
@@ -142,7 +142,11 @@
 
     const mime = pickMime();
     rec.chunks = [];
-    rec.mr = new MediaRecorder(rec.stream, mime ? { mimeType: mime } : undefined);
+    // 32 kbps is plenty for speech and keeps long recordings well under the upload limit
+    const opts = { audioBitsPerSecond: 32000 };
+    if (mime) opts.mimeType = mime;
+    try { rec.mr = new MediaRecorder(rec.stream, opts); }
+    catch (_) { rec.mr = new MediaRecorder(rec.stream, mime ? { mimeType: mime } : undefined); }
     rec.mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
     rec.mr.onstop = recFinish;
     rec.mr.start(250);
@@ -292,7 +296,9 @@
       diag('share-transcribe-skipped', { online: navigator.onLine, size: file.size });
       state.source = '';
     }
+    diag('transcribe-start', { source, size: file.size, type: file.type, online: navigator.onLine });
     if (file.size > MAX_BYTES) {
+      diag('transcribe-too-big', { source, size: file.size });
       show('home');
       showError('הקובץ גדול מדי לתמלול (מעל 4.4MB — בערך חצי שעה של הודעה קולית).');
       return;
@@ -327,6 +333,7 @@
         setTimeout(() => openResult(data.text, file, entry.id), 350);
         return;
       }
+      if (!state.cancelled) diag('transcribe-failed', { source, status, err: data && data.error, size: file.size, type: file.type });
       show('home');
       if (status === 0) {
         if (!navigator.onLine) offlineNotice();
