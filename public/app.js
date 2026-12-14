@@ -333,7 +333,7 @@
         setTimeout(() => openResult(data.text, file, entry.id), 350);
         return;
       }
-      if (!state.cancelled) diag('transcribe-failed', { source, status, err: data && data.error, size: file.size, type: file.type });
+      if (!state.cancelled) diag('transcribe-failed', { source, status, err: data && data.error, trace: data && data.trace, raw: data ? undefined : String(xhr.responseText || '').slice(0, 200), size: file.size, type: file.type, name: file.name });
       show('home');
       if (status === 0) {
         if (!navigator.onLine) offlineNotice();

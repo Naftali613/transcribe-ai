@@ -161,12 +161,15 @@ async function geminiTranscribe({ bytes, mime, lang, key, deadline, cleanup }) {
     } catch (e) { errors.push(e); }
   }
 
-  throw errors[errors.length - 1] || new EngineError('gemini', 504, 'no time left');
+  const last = errors[errors.length - 1] || new EngineError('gemini', 504, 'no time left');
+  last.all = errors;
+  throw last;
 }
 
 async function groqTranscribe({ file, name, lang, key, deadline }) {
   const out = new FormData();
-  out.append('file', file, name);
+  const ext = (name.split('.').pop() || 'ogg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'ogg';
+  out.append('file', file, `audio.${ext}`);
   out.append('model', GROQ_MODEL);
   out.append('language', lang);
   out.append('response_format', 'json');
@@ -204,6 +207,9 @@ export default async (req, context) => {
 
   const cleanup = [];
   let lastErr = null;
+  const trace = [];
+  const note = (e) => trace.push(`${e.engine || '?'}:${e.status || e.name || '?'}:${String(e.detail || e.message || '').slice(0, 160)}`);
+  console.log('[engine] request', mime, file.size, name.replace(/[^\x20-\x7e]/g, '?'));
 
   if (geminiKey) {
     try {
@@ -213,6 +219,7 @@ export default async (req, context) => {
       return json(200, { text, engine: 'gemini' });
     } catch (e) {
       lastErr = e;
+      (e.all && e.all.length ? e.all : [e]).forEach(note);
       console.error('[engine] gemini failed:', e.engine || '', e.status || '', e.detail || e.message);
     } finally {
       if (cleanup.length) {
@@ -229,15 +236,16 @@ export default async (req, context) => {
       return json(200, { text, engine: 'groq' });
     } catch (e) {
       lastErr = e;
+      note(e);
       console.error('[engine] groq failed:', e.status || '', e.detail || e.message);
     }
   }
 
   const status = lastErr?.status;
-  if (status === 429) return json(429, { error: 'הגעת למגבלת השימוש החינמית. נסה שוב בעוד כמה דקות.' });
-  if (status === 413) return json(413, { error: 'הקובץ גדול מדי לתמלול.' });
-  if (lastErr?.name === 'AbortError') return json(504, { error: 'התמלול לקח יותר מדי זמן. נסה הקלטה קצרה יותר.' });
-  return json(502, { error: 'התמלול נכשל. נסה שוב.' });
+  if (status === 429) return json(429, { error: 'הגעת למגבלת השימוש החינמית. נסה שוב בעוד כמה דקות.', trace });
+  if (status === 413) return json(413, { error: 'הקובץ גדול מדי לתמלול.', trace });
+  if (lastErr?.name === 'AbortError') return json(504, { error: 'התמלול לקח יותר מדי זמן. נסה הקלטה קצרה יותר.', trace });
+  return json(502, { error: 'התמלול נכשל. נסה שוב.', trace });
 };
 
 export const config = { path: '/api/transcribe' };
