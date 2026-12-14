@@ -4,7 +4,8 @@
   const HISTORY_KEY = 'transcripts.v1';
   const SHARE_CACHE = 'share-inbox';
   const SHARE_KEY = '/shared-audio';
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
+  const MAX_BYTES = 4.4 * 1024 * 1024; // Netlify functions accept ~4.5MB of binary
   const RING_LEN = 326.7;
 
   const fmt = (s) => {
@@ -287,13 +288,13 @@
   function transcribe(source, file) {
     if (!file) return;
     $('home-error').hidden = true;
-    if (state.source === 'share' && (!navigator.onLine || file.size > 5.5 * 1024 * 1024)) {
+    if (state.source === 'share' && (!navigator.onLine || file.size > MAX_BYTES)) {
       diag('share-transcribe-skipped', { online: navigator.onLine, size: file.size });
       state.source = '';
     }
-    if (file.size > 5.5 * 1024 * 1024) {
+    if (file.size > MAX_BYTES) {
       show('home');
-      showError('הקובץ גדול מדי לתמלול (מעל 5.5MB, בערך שעה של הקלטה).');
+      showError('הקובץ גדול מדי לתמלול (מעל 4.4MB — בערך חצי שעה של הודעה קולית).');
       return;
     }
     if (!navigator.onLine) { offlineNotice(); return; }
